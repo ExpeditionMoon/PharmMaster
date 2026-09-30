@@ -9,8 +9,7 @@ import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 
 class TextRecognitionAnalyzer(
-    private val onTextFound: (String) -> Unit,
-    private val onFailure: () -> Unit,
+    private val onResult: (OcrResult) -> Unit,
     private val onComplete: () -> Unit = {}
 ) : ImageAnalysis.Analyzer {
 
@@ -18,23 +17,43 @@ class TextRecognitionAnalyzer(
 
     @OptIn(ExperimentalGetImage::class)
     override fun analyze(imageProxy: ImageProxy) {
-        val mediaImage = imageProxy.image
-        if (mediaImage != null) {
-            val image = InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+        val image = try {
+            imageProxy.image?.let { mediaImage ->
+                InputImage.fromMediaImage(mediaImage, imageProxy.imageInfo.rotationDegrees)
+            }
+        } catch (exception: Exception) {
+            reportFailure(imageProxy, OcrFailure.ImageInput(exception))
+            return
+        }
 
+        if (image == null) {
+            reportFailure(imageProxy, OcrFailure.ImageInput(cause = null))
+            return
+        }
+
+        try {
             recognizer.process(image)
                 .addOnSuccessListener { visionText ->
-                    onTextFound(visionText.text)
+                    onResult(visionText.text.toOcrResult())
                 }
-                .addOnFailureListener { onFailure() }
+                .addOnFailureListener { exception ->
+                    val failure = OcrFailure.TextRecognition(exception)
+                    OcrDiagnostics.log(failure)
+                    onResult(OcrResult.Failure(failure))
+                }
                 .addOnCompleteListener {
                     imageProxy.close()
                     onComplete()
                 }
-        } else {
-            imageProxy.close()
-            onFailure()
-            onComplete()
+        } catch (exception: Exception) {
+            reportFailure(imageProxy, OcrFailure.TextRecognition(exception))
         }
+    }
+
+    private fun reportFailure(imageProxy: ImageProxy, failure: OcrFailure) {
+        imageProxy.close()
+        OcrDiagnostics.log(failure)
+        onResult(OcrResult.Failure(failure))
+        onComplete()
     }
 }

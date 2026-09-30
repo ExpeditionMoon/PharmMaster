@@ -15,16 +15,24 @@ class TextRecognitionHelper @Inject constructor(
 ) : OcrTextExtractor {
     private val recognizer = TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build())
 
-    override suspend fun extractTextFromUri(imageUri: Uri): Result<String> {
-        return try {
-            val image = InputImage.fromFilePath(context, imageUri)
-            val result = recognizer.process(image).await()
-
-            Result.success(result.text)
+    override suspend fun extractTextFromUri(imageUri: Uri): OcrResult {
+        val image = try {
+            InputImage.fromFilePath(context, imageUri)
         } catch (exception: IOException) {
-            Result.failure(exception)
+            return OcrResult.Failure(OcrFailure.ImageInput(exception)).also {
+                OcrDiagnostics.log(it.reason)
+            }
+        }
+
+        return try {
+            recognizer.process(image).await().text.toOcrResult()
         } catch (exception: Exception) {
-            Result.failure(exception)
+            OcrResult.Failure(OcrFailure.TextRecognition(exception)).also {
+                OcrDiagnostics.log(it.reason)
+            }
         }
     }
 }
+
+internal fun String.toOcrResult(): OcrResult =
+    if (isBlank()) OcrResult.NoText else OcrResult.Text(this)
