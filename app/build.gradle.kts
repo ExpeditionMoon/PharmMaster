@@ -70,6 +70,7 @@ dependencies {
     // Firebase
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.messaging)
+    debugImplementation(libs.firebase.appcheck.debug)
 
     // Splash
     implementation(libs.androidx.core.splashscreen)

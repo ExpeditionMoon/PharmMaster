@@ -9,6 +9,7 @@ import coil3.disk.directory
 import coil3.memory.MemoryCache
 import coil3.request.crossfade
 import com.google.android.gms.maps.MapsInitializer
+import com.moon.pharm.appcheck.AppCheckInitializer
 import com.moon.pharm.common.AppConstants.CACHE_MEMORY_PERCENT
 import com.moon.pharm.common.AppConstants.CACHE_SIZE_BYTES
 import com.moon.pharm.common.AppConstants.DIR_IMAGE_CACHE
@@ -20,6 +21,7 @@ class PharmMasterApplication : Application(), SingletonImageLoader.Factory {
 
     override fun onCreate() {
         super.onCreate()
+        AppCheckInitializer.initialize()
         NotificationChannelInitializer.initialize(this)
         try {
             MapsInitializer.initialize(applicationContext, MapsInitializer.Renderer.LATEST, null)
