@@ -5,5 +5,4 @@ sealed class PrescriptionException : Exception() {
     data object Network : PrescriptionException()
     data object OcrNoText : PrescriptionException()
     data object DrugNameNotFound : PrescriptionException()
-    data object OcrFailed : PrescriptionException()
 }

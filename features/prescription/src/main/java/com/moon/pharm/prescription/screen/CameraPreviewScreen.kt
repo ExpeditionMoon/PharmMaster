@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -48,6 +49,7 @@ import com.moon.pharm.designsystem.theme.PharmMasterTheme
 import com.moon.pharm.designsystem.theme.PharmTheme
 import com.moon.pharm.designsystem.util.ThemePreviews
 import com.moon.pharm.prescription.R
+import com.moon.pharm.prescription.ocr.OcrResult
 import com.moon.pharm.prescription.ocr.TextRecognitionAnalyzer
 import com.moon.pharm.prescription.viewmodel.PrescriptionUiEvent
 import com.moon.pharm.prescription.viewmodel.PrescriptionViewModel
@@ -56,6 +58,7 @@ import java.util.concurrent.Executors
 @Composable
 fun CameraPreviewRoute(
     viewModel: PrescriptionViewModel = hiltViewModel(),
+    onSelectFromGallery: () -> Unit,
     onNavigateToMedicationReview: (List<String>) -> Unit
 ) {
     LaunchedEffect(Unit) {
@@ -68,12 +71,18 @@ fun CameraPreviewRoute(
         }
     }
 
-    CameraPreviewScreen(onTextRecognized = viewModel::onTextRecognized)
+    CameraPreviewScreen(
+        onOcrResult = viewModel::onCameraOcrResult,
+        onSelectFromGallery = onSelectFromGallery,
+        onManualEntry = viewModel::openManualMedicationReview
+    )
 }
 
 @Composable
 fun CameraPreviewScreen(
-    onTextRecognized: (String) -> Unit
+    onOcrResult: (OcrResult) -> Unit,
+    onSelectFromGallery: () -> Unit,
+    onManualEntry: () -> Unit
 ) {
     if (LocalInspectionMode.current) {
         CameraPreviewPlaceholder()
@@ -89,15 +98,30 @@ fun CameraPreviewScreen(
     var recognizedText by remember { mutableStateOf("") }
     var isCameraActive by remember { mutableStateOf(true) }
     var isCapturing by remember { mutableStateOf(false) }
-    var recognitionFailed by remember { mutableStateOf(false) }
+    var recognitionError by remember { mutableStateOf<CameraOcrError?>(null) }
 
-    val textAnalyzer = remember {
+    val textAnalyzer = remember(mainExecutor) {
         TextRecognitionAnalyzer(
-            onTextFound = { text -> recognizedText = text },
-            onFailure = { recognitionFailed = true },
+            onResult = { result ->
+                mainExecutor.execute {
+                    when (result) {
+                        is OcrResult.Text -> recognizedText = result.value
+                        OcrResult.NoText -> {
+                            recognitionError = CameraOcrError.NO_TEXT
+                            onOcrResult(result)
+                        }
+                        is OcrResult.Failure -> {
+                            recognitionError = CameraOcrError.PROCESSING
+                            onOcrResult(result)
+                        }
+                    }
+                }
+            },
             onComplete = {
-                isCapturing = false
-                recognitionFailed = recognitionFailed || recognizedText.isBlank()
+                mainExecutor.execute {
+                    isCapturing = false
+                    isCameraActive = false
+                }
             }
         )
     }
@@ -135,22 +159,21 @@ fun CameraPreviewScreen(
             hasCapturedImage = previewBitmap != null,
             isCapturing = isCapturing,
             recognizedText = recognizedText,
-            recognitionFailed = recognitionFailed,
+            recognitionError = recognitionError,
             onCapture = {
                 isCapturing = true
-                recognitionFailed = false
+                recognitionError = null
                 cameraController.takePicture(
                     captureExecutor,
                     createCaptureCallback(
                         mainExecutor = mainExecutor,
                         onCaptured = { bitmap ->
                             previewBitmap = bitmap
-                            isCameraActive = false
                         },
                         onImageCaptured = textAnalyzer::analyze,
                         onFailure = {
                             isCapturing = false
-                            recognitionFailed = true
+                            recognitionError = CameraOcrError.PROCESSING
                         }
                     )
                 )
@@ -158,10 +181,12 @@ fun CameraPreviewScreen(
             onRetake = {
                 previewBitmap = null
                 recognizedText = ""
-                recognitionFailed = false
+                recognitionError = null
                 isCameraActive = true
             },
-            onAnalyze = { onTextRecognized(recognizedText) }
+            onAnalyze = { onOcrResult(OcrResult.Text(recognizedText)) },
+            onSelectFromGallery = onSelectFromGallery,
+            onManualEntry = onManualEntry
         )
     }
 }
@@ -189,10 +214,12 @@ private fun CameraControls(
     hasCapturedImage: Boolean,
     isCapturing: Boolean,
     recognizedText: String,
-    recognitionFailed: Boolean,
+    recognitionError: CameraOcrError?,
     onCapture: () -> Unit,
     onRetake: () -> Unit,
-    onAnalyze: () -> Unit
+    onAnalyze: () -> Unit,
+    onSelectFromGallery: () -> Unit,
+    onManualEntry: () -> Unit
 ) {
     Column(
         modifier = modifier
@@ -213,44 +240,73 @@ private fun CameraControls(
                 fontSize = 12.sp,
                 textAlign = TextAlign.Center
             )
+        } else {
+            when {
+                isCapturing -> Text(
+                    text = stringResource(id = R.string.camera_preview_ocr_loading),
+                    color = PharmTheme.colors.surface,
+                    fontWeight = FontWeight.Bold
+                )
+                recognitionError == null -> Text(
+                    text = stringResource(id = R.string.camera_preview_guide_analyze),
+                    color = PharmTheme.colors.surface,
+                    textAlign = TextAlign.Center
+                )
+            }
+        }
+
+        if (recognitionError != null) {
+            Text(
+                text = stringResource(id = recognitionError.messageResId()),
+                modifier = Modifier
+                    .background(PharmTheme.colors.onSurface.copy(alpha = 0.8f), RoundedCornerShape(8.dp))
+                    .padding(12.dp),
+                color = PharmTheme.colors.surface,
+                textAlign = TextAlign.Center
+            )
+        }
+
+        if (!hasCapturedImage) {
             PharmPrimaryButton(
                 text = stringResource(id = R.string.camera_preview_btn_capture),
                 onClick = onCapture,
                 enabled = !isCapturing
             )
-            return
+        } else {
+            if (recognizedText.isNotBlank()) {
+                PharmPrimaryButton(
+                    text = stringResource(id = R.string.camera_preview_btn_analyze),
+                    onClick = onAnalyze,
+                    enabled = !isCapturing
+                )
+            }
+
+            if (!isCapturing) {
+                PharmOutlinedButton(onClick = onRetake) {
+                    Text(text = stringResource(id = R.string.camera_preview_btn_retake))
+                }
+            }
         }
 
-        when {
-            isCapturing -> Text(
-                text = stringResource(id = R.string.camera_preview_ocr_loading),
-                color = PharmTheme.colors.surface,
-                fontWeight = FontWeight.Bold
-            )
-            recognitionFailed -> Text(
-                text = stringResource(id = R.string.camera_preview_ocr_failed),
-                color = PharmTheme.colors.surface,
-                textAlign = TextAlign.Center
-            )
-            else -> Text(
-                text = stringResource(id = R.string.camera_preview_guide_analyze),
-                color = PharmTheme.colors.surface,
-                textAlign = TextAlign.Center
-            )
-        }
-
-        if (recognizedText.isNotBlank()) {
-            PharmPrimaryButton(
-                text = stringResource(id = R.string.camera_preview_btn_analyze),
-                onClick = onAnalyze,
-                enabled = !isCapturing
-            )
-        }
-
-        PharmOutlinedButton(onClick = onRetake) {
-            Text(text = stringResource(id = R.string.camera_preview_btn_retake))
+        if (recognitionError != null && !isCapturing) {
+            PharmOutlinedButton(onClick = onSelectFromGallery) {
+                Text(text = stringResource(id = R.string.prescription_btn_gallery))
+            }
+            PharmOutlinedButton(onClick = onManualEntry) {
+                Text(text = stringResource(id = R.string.prescription_btn_manual_entry))
+            }
         }
     }
+}
+
+private enum class CameraOcrError {
+    NO_TEXT,
+    PROCESSING
+}
+
+private fun CameraOcrError.messageResId(): Int = when (this) {
+    CameraOcrError.NO_TEXT -> R.string.camera_preview_ocr_no_text
+    CameraOcrError.PROCESSING -> R.string.camera_preview_ocr_processing
 }
 
 private fun createCaptureCallback(
@@ -267,8 +323,8 @@ private fun createCaptureCallback(
                 return
             }
 
-        mainExecutor.execute { onCaptured(previewBitmap) }
         onImageCaptured(image)
+        mainExecutor.execute { onCaptured(previewBitmap) }
     }
 
     @Suppress("UNUSED_PARAMETER")
@@ -333,6 +389,10 @@ private fun CameraPreviewPlaceholder() {
 @Composable
 private fun CameraPreviewScreenPreview() {
     PharmMasterTheme {
-        CameraPreviewScreen(onTextRecognized = {})
+        CameraPreviewScreen(
+            onOcrResult = {},
+            onSelectFromGallery = {},
+            onManualEntry = {}
+        )
     }
 }

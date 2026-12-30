@@ -7,6 +7,7 @@ import com.moon.pharm.domain.model.prescription.PrescriptionException
 import com.moon.pharm.domain.result.DataResourceResult
 import com.moon.pharm.domain.usecase.prescription.ExtractDrugNamesFromOcrUseCase
 import com.moon.pharm.prescription.ocr.OcrTextExtractor
+import com.moon.pharm.prescription.ocr.OcrResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,9 +31,14 @@ class PrescriptionViewModel @Inject constructor(
     private var latestImageUri: Uri? = null
     private var latestOcrText: String? = null
 
-    fun onTextRecognized(text: String) {
+    fun onCameraOcrResult(result: OcrResult) {
+        if (_uiState.value is PrescriptionUiState.Loading) return
         latestImageUri = null
-        submitOcrText(text)
+        latestOcrText = null
+        viewModelScope.launch {
+            _uiState.value = PrescriptionUiState.Loading
+            handleOcrResult(result)
+        }
     }
 
     fun analyzeImageFromUri(uri: Uri) {
@@ -41,13 +47,7 @@ class PrescriptionViewModel @Inject constructor(
         latestOcrText = null
         viewModelScope.launch {
             _uiState.value = PrescriptionUiState.Loading
-            ocrTextExtractor.extractTextFromUri(uri)
-                .onSuccess { rawText ->
-                    processTextWithAi(rawText)
-                }
-                .onFailure {
-                    _uiState.value = PrescriptionUiState.Error(PrescriptionException.OcrFailed.toPrescriptionError())
-                }
+            handleOcrResult(ocrTextExtractor.extractTextFromUri(uri))
         }
     }
 
@@ -69,6 +69,21 @@ class PrescriptionViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.value = PrescriptionUiState.Loading
             processTextWithAi(rawText)
+        }
+    }
+
+    private suspend fun handleOcrResult(result: OcrResult) {
+        when (result) {
+            is OcrResult.Text -> {
+                latestOcrText = result.value
+                processTextWithAi(result.value)
+            }
+            OcrResult.NoText -> {
+                _uiState.value = PrescriptionUiState.Error(PrescriptionError.OCR_NO_TEXT)
+            }
+            is OcrResult.Failure -> {
+                _uiState.value = PrescriptionUiState.Error(PrescriptionError.OCR_PROCESSING)
+            }
         }
     }
 
@@ -103,8 +118,7 @@ class PrescriptionViewModel @Inject constructor(
     private fun Throwable.toPrescriptionError(): PrescriptionError = when (this) {
         PrescriptionException.Network -> PrescriptionError.NETWORK
         PrescriptionException.DrugNameNotFound -> PrescriptionError.EMPTY_RESULT
-        PrescriptionException.OcrNoText,
-        PrescriptionException.OcrFailed -> PrescriptionError.OCR
+        PrescriptionException.OcrNoText -> PrescriptionError.OCR_NO_TEXT
         else -> PrescriptionError.GEMINI
     }
 }

@@ -10,5 +10,6 @@ enum class PrescriptionError {
     GEMINI,
     NETWORK,
     EMPTY_RESULT,
-    OCR
+    OCR_NO_TEXT,
+    OCR_PROCESSING
 }
