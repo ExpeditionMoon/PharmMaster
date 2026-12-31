@@ -8,7 +8,8 @@
     <string name="camera_preview_btn_retake">다시 촬영</string>
     <string name="camera_preview_btn_analyze">인식한 내용으로 분석하기</string>
     <string name="camera_preview_ocr_loading">촬영한 처방전을 인식하고 있어요.</string>
-    <string name="camera_preview_ocr_failed">처방전의 글자를 찾지 못했어요. 글자가 선명하게 보이도록 다시 촬영해 주세요.</string>
+    <string name="camera_preview_ocr_no_text">처방전의 글자를 찾지 못했어요. 글자가 선명하게 보이도록 다시 촬영해 주세요.</string>
+    <string name="camera_preview_ocr_processing">사진을 처리하지 못했어요. 다시 촬영해 주세요.</string>
     <string name="camera_preview_guide_analyze">촬영한 사진을 확인한 뒤 분석을 진행해 주세요.</string>
 
     <string name="prescription_select_method_title">처방전을 어떻게 등록할까요?</string>
@@ -20,5 +21,8 @@
     <string name="prescription_analyzing_loading">처방전을 분석하고 있어요…</string>
     <string name="prescription_error_gemini">약 이름 분석 서비스를 사용할 수 없어요. 잠시 후 다시 시도해 주세요.</string>
     <string name="prescription_error_network">네트워크 연결을 확인한 뒤 다시 시도해 주세요.</string>
-    <string name="prescription_error_ocr">처방전에서 읽을 수 있는 글자를 찾지 못했어요. 사진을 다시 선택하거나 글자가 잘 보이게 촬영해 주세요.</string>
+    <string name="prescription_error_empty_result">약 이름을 찾지 못했어요. 사진을 다시 선택하거나 직접 입력해 주세요.</string>
+    <string name="prescription_error_ocr_no_text">처방전에서 읽을 수 있는 글자를 찾지 못했어요. 사진을 다시 선택하거나 글자가 잘 보이게 촬영해 주세요.</string>
+    <string name="prescription_error_ocr_processing">사진을 처리하지 못했어요. 다시 촬영하거나 다른 사진을 선택해 주세요.</string>
+    <string name="prescription_btn_manual_entry">직접 입력하기</string>
 </resources>

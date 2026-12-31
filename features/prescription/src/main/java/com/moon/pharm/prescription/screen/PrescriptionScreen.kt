@@ -42,6 +42,7 @@ import com.moon.pharm.designsystem.theme.PharmMasterTheme
 import com.moon.pharm.designsystem.theme.PharmTheme
 import com.moon.pharm.designsystem.util.ThemePreviews
 import com.moon.pharm.prescription.R
+import com.moon.pharm.prescription.ocr.OcrResult
 import com.moon.pharm.prescription.viewmodel.PrescriptionError
 import com.moon.pharm.prescription.viewmodel.PrescriptionUiEvent
 import com.moon.pharm.prescription.viewmodel.PrescriptionUiState
@@ -51,7 +52,7 @@ import kotlinx.coroutines.flow.collectLatest
 @Composable
 fun PrescriptionScreen(
     viewModel: PrescriptionViewModel = hiltViewModel(),
-    onNavigateToMedicationCreate: (List<String>) -> Unit
+    onNavigateToMedicationReview: (List<String>) -> Unit
 ) {
     val context = LocalContext.current
     var showCamera by remember { mutableStateOf(false) }
@@ -62,8 +63,8 @@ fun PrescriptionScreen(
     LaunchedEffect(Unit) {
         viewModel.uiEvent.collectLatest { event ->
             when (event) {
-                is PrescriptionUiEvent.NavigateToCreate -> {
-                    onNavigateToMedicationCreate(event.scannedMedicationNames)
+                is PrescriptionUiEvent.NavigateToMedicationReview -> {
+                    onNavigateToMedicationReview(event.scannedMedicationNames)
                 }
             }
         }
@@ -73,10 +74,16 @@ fun PrescriptionScreen(
         contract = ActivityResultContracts.PickVisualMedia(),
         onResult = { uri: Uri? ->
             if (uri != null) {
+                showCamera = false
                 viewModel.analyzeImageFromUri(uri)
             }
         }
     )
+    val selectImageFromGallery = {
+        photoPickerLauncher.launch(
+            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+        )
+    }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -90,10 +97,14 @@ fun PrescriptionScreen(
 
     if (showCamera) {
         CameraPreviewScreen(
-            onTextRecognized = { text ->
-                viewModel.onTextRecognized(text)
-                showCamera = false
-            }
+            onOcrResult = { result ->
+                viewModel.onCameraOcrResult(result)
+                if (result is OcrResult.Text) {
+                    showCamera = false
+                }
+            },
+            onSelectFromGallery = selectImageFromGallery,
+            onManualEntry = viewModel::openManualMedicationReview
         )
     } else {
         Column(
@@ -123,11 +134,7 @@ fun PrescriptionScreen(
 
             PharmPrimaryButton(
                 text = stringResource(id = R.string.prescription_btn_gallery),
-                onClick = {
-                    photoPickerLauncher.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                    )
-                },
+                onClick = selectImageFromGallery,
                 enabled = !isLoading
             )
 
@@ -149,6 +156,11 @@ fun PrescriptionScreen(
                 PharmPrimaryButton(
                     text = stringResource(id = R.string.prescription_btn_retry),
                     onClick = viewModel::retry
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                PharmPrimaryButton(
+                    text = stringResource(id = R.string.prescription_btn_manual_entry),
+                    onClick = viewModel::openManualMedicationReview
                 )
             }
         }
@@ -182,7 +194,9 @@ fun PrescriptionScreen(
 private fun PrescriptionError.messageResId(): Int = when (this) {
     PrescriptionError.GEMINI -> R.string.prescription_error_gemini
     PrescriptionError.NETWORK -> R.string.prescription_error_network
-    PrescriptionError.OCR -> R.string.prescription_error_ocr
+    PrescriptionError.EMPTY_RESULT -> R.string.prescription_error_empty_result
+    PrescriptionError.OCR_NO_TEXT -> R.string.prescription_error_ocr_no_text
+    PrescriptionError.OCR_PROCESSING -> R.string.prescription_error_ocr_processing
 }
 
 @ThemePreviews

@@ -9,5 +9,7 @@ sealed interface PrescriptionUiState {
 enum class PrescriptionError {
     GEMINI,
     NETWORK,
-    OCR
+    EMPTY_RESULT,
+    OCR_NO_TEXT,
+    OCR_PROCESSING
 }

@@ -7,6 +7,7 @@ import com.moon.pharm.domain.model.prescription.PrescriptionException
 import com.moon.pharm.domain.result.DataResourceResult
 import com.moon.pharm.domain.usecase.prescription.ExtractDrugNamesFromOcrUseCase
 import com.moon.pharm.prescription.ocr.OcrTextExtractor
+import com.moon.pharm.prescription.ocr.OcrResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -30,9 +31,14 @@ class PrescriptionViewModel @Inject constructor(
     private var latestImageUri: Uri? = null
     private var latestOcrText: String? = null
 
-    fun onTextRecognized(text: String) {
+    fun onCameraOcrResult(result: OcrResult) {
+        if (_uiState.value is PrescriptionUiState.Loading) return
         latestImageUri = null
-        submitOcrText(text)
+        latestOcrText = null
+        viewModelScope.launch {
+            _uiState.value = PrescriptionUiState.Loading
+            handleOcrResult(result)
+        }
     }
 
     fun analyzeImageFromUri(uri: Uri) {
@@ -41,19 +47,20 @@ class PrescriptionViewModel @Inject constructor(
         latestOcrText = null
         viewModelScope.launch {
             _uiState.value = PrescriptionUiState.Loading
-            ocrTextExtractor.extractTextFromUri(uri)
-                .onSuccess { rawText ->
-                    processTextWithAi(rawText)
-                }
-                .onFailure {
-                    _uiState.value = PrescriptionUiState.Error(PrescriptionException.OcrFailed.toPrescriptionError())
-                }
+            handleOcrResult(ocrTextExtractor.extractTextFromUri(uri))
         }
     }
 
     fun retry() {
         latestOcrText?.let(::submitOcrText)
             ?: latestImageUri?.let(::analyzeImageFromUri)
+    }
+
+    fun openManualMedicationReview() {
+        viewModelScope.launch {
+            _uiEvent.emit(PrescriptionUiEvent.NavigateToMedicationReview(emptyList()))
+            _uiState.value = PrescriptionUiState.Idle
+        }
     }
 
     private fun submitOcrText(rawText: String) {
@@ -65,11 +72,34 @@ class PrescriptionViewModel @Inject constructor(
         }
     }
 
+    private suspend fun handleOcrResult(result: OcrResult) {
+        when (result) {
+            is OcrResult.Text -> {
+                latestOcrText = result.value
+                processTextWithAi(result.value)
+            }
+            OcrResult.NoText -> {
+                _uiState.value = PrescriptionUiState.Error(PrescriptionError.OCR_NO_TEXT)
+            }
+            is OcrResult.Failure -> {
+                _uiState.value = PrescriptionUiState.Error(PrescriptionError.OCR_PROCESSING)
+            }
+        }
+    }
+
     private suspend fun processTextWithAi(rawText: String) {
         when (val result = extractDrugNamesUseCase(rawText)) {
             is DataResourceResult.Success -> {
-                _uiEvent.emit(PrescriptionUiEvent.NavigateToCreate(result.resultData))
-                _uiState.value = PrescriptionUiState.Idle
+                val medicationNames = result.resultData
+                    .map(String::trim)
+                    .filter(String::isNotEmpty)
+                    .distinct()
+
+                if (medicationNames.isEmpty()) {
+                    _uiState.value = PrescriptionUiState.Error(PrescriptionError.EMPTY_RESULT)
+                } else {
+                    navigateToMedicationReview(medicationNames)
+                }
             }
             is DataResourceResult.Failure -> {
                 _uiState.value = PrescriptionUiState.Error(result.exception.toPrescriptionError())
@@ -78,11 +108,17 @@ class PrescriptionViewModel @Inject constructor(
         }
     }
 
+    private suspend fun navigateToMedicationReview(medicationNames: List<String> = emptyList()) {
+        _uiEvent.emit(
+            PrescriptionUiEvent.NavigateToMedicationReview(scannedMedicationNames = medicationNames)
+        )
+        _uiState.value = PrescriptionUiState.Idle
+    }
+
     private fun Throwable.toPrescriptionError(): PrescriptionError = when (this) {
         PrescriptionException.Network -> PrescriptionError.NETWORK
-        PrescriptionException.OcrNoText,
-        PrescriptionException.DrugNameNotFound,
-        PrescriptionException.OcrFailed -> PrescriptionError.OCR
+        PrescriptionException.DrugNameNotFound -> PrescriptionError.EMPTY_RESULT
+        PrescriptionException.OcrNoText -> PrescriptionError.OCR_NO_TEXT
         else -> PrescriptionError.GEMINI
     }
 }
