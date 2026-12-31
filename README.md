@@ -14,7 +14,7 @@
 * **프로젝트명**: 약대장 (PharmMaster)
 * **유형**: Personal Project (기획/디자인/개발)
 * **기간**: 2026.01 ~ 진행 중
-* **상태**: 기능 구현 및 고도화 진행 중 (Dev)
+* **상태**: 개인 개발·시연용 (debug 빌드, 스토어 출시 계획 없음)
 
 <br>
 
@@ -33,7 +33,7 @@
 | **💊 복약 관리 & 알림** | 약 종류·복용 기간·시간 설정, **묶음 알림(Grouped Notification)** 지원, 캘린더 연동 <br/> OCR 복약 등록: Google ML Kit 기반 텍스트 추출로 처방전 자동 인식 및 복약 정보 등록 연결 |
 | **💬 1:1 약사 상담 (O2O)** | 이미지 첨부가 가능한 상담 글 작성, 공개/비공개 설정, 약사 지정 상담 요청 <br/>Firestore SnapshotListener + FCM을 활용한 상담 답변 실시간 푸시 및 UI 반영 |
 | **👤 마이페이지** | 복약 기록 캘린더 확인, 상담/답변 내역 관리, 프로필 수정 |
-| **🔎 약 검색** | 공공데이터포털 API를 활용한 국내 의약품 검색 및 상세 정보(효능, 주의사항) 제공 |
+| **🔎 약 검색** | 공공데이터포털 API를 활용한 국내 의약품 검색 및 목록 조회 |
 
 
 > ### 상세 기능 소개
@@ -58,7 +58,7 @@
 
 | 카메라 OCR | 이미지 OCR |
 | :---: | :---: |
-| <div align="center"><video src="https://github.com/user-attachments/assets/53821b41-dfe9-4ead-963f-0cce111a5f2d" width="200" height="400" controls></video><br>처방전 촬영 후 텍스트 자동 추출</div> | <div align="center"><video src="https://github.com/user-attachments/assets/00cdcca6-124c-433f-8fe2-edce1bc6048a" width="200" height="400" controls></video><br>갤러리 이미지에서 약 정보 인식</div> |
+| <div align="center"><video src="https://github.com/user-attachments/assets/4e03cc6f-916f-424a-9652-e96442646c6e" width="200" height="400" controls></video><br>샘플 처방전 촬영 → OCR → 약 이름 검토</div> | <div align="center"><video src="https://github.com/user-attachments/assets/670cedab-eb04-44f9-ad07-16103cc22602" width="200" height="400" controls></video><br>샘플 처방전 선택 → OCR → 약 이름 검토</div> |
 </details>
 
 <details>
